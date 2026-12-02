@@ -3,12 +3,13 @@
   --surface: #161624;
   --surface-2: #1e1e30;
   --text: #f4f4f8;
-  --muted: #a9a9c0;
+  --muted: #b3b3c8;
   --pink: #ff5e8a;
   --pink-soft: #ffb6cb;
   --cyan: #4de3ff;
   --violet: #a78bfa;
   --green: #3dff9e;
+  --gold: #ffd94d;
   --border: #2c2c44;
   --radius: 16px;
 }
@@ -22,7 +23,8 @@ body {
     var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.6;
   min-height: 100vh;
 }
 
@@ -50,6 +52,41 @@ a { color: var(--cyan); }
 main { max-width: 1020px; margin: 0 auto; padding: 12px 20px 40px; }
 section { margin-top: 22px; }
 
+/* Langkah cara pakai */
+.steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.steps li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.step-num {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--pink), var(--violet));
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.steps h2 { margin: 0 0 2px; font-size: 17px; }
+.steps p { margin: 0; color: var(--muted); font-size: 14px; }
+.steps-note { color: var(--muted); font-size: 14px; margin: 10px 2px 0; }
+
 .stage-wrap { margin-top: 12px; }
 .stage {
   position: relative;
@@ -69,14 +106,13 @@ section { margin-top: 22px; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, rgba(11, 11, 20, 0.55), rgba(11, 11, 20, 0.82));
+  background: linear-gradient(180deg, rgba(11, 11, 20, 0.55), rgba(11, 11, 20, 0.85));
   padding: 20px;
   text-align: center;
 }
 .overlay[hidden] { display: none; }
-.overlay-card { max-width: 520px; }
-.overlay-emoji { font-size: 52px; }
-.overlay-card h1 { margin: 6px 0; font-size: clamp(22px, 4vw, 32px); }
+.overlay-card { max-width: 540px; }
+.overlay-card h1 { margin: 6px 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.25; }
 .overlay-card p { color: var(--muted); margin: 6px 0; }
 .overlay-actions {
   display: flex;
@@ -86,6 +122,30 @@ section { margin-top: 22px; }
   margin: 16px 0 8px;
 }
 .overlay-note { font-size: 13px; }
+
+/* Label besar saat gestur dikenali */
+.big-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  text-align: center;
+  font-size: clamp(30px, 6vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.8), 0 0 42px rgba(255, 94, 138, 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+.big-label.show { animation: biglabel 1.4s ease-out forwards; }
+@keyframes biglabel {
+  0% { opacity: 0; transform: scale(0.85); }
+  15% { opacity: 1; transform: scale(1.05); }
+  30% { transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1); }
+}
 
 .hud {
   position: absolute;
@@ -122,10 +182,10 @@ section { margin-top: 22px; }
   border-radius: var(--radius);
   padding: 16px 18px;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .control-group { display: grid; gap: 8px; }
-.control-group label, .group-label { font-weight: 700; font-size: 14px; }
+.control-group label, .group-label { font-weight: 700; font-size: 15px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .btn {
@@ -134,19 +194,24 @@ section { margin-top: 22px; }
   background: var(--surface-2);
   color: var(--text);
   border-radius: 999px;
-  padding: 9px 16px;
-  font-size: 14px;
+  padding: 10px 18px;
+  min-height: 48px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
 }
 .btn:hover { border-color: var(--violet); transform: translateY(-1px); }
 .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+.btn:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
 .btn.primary {
   background: linear-gradient(90deg, var(--pink), var(--violet));
   border: none;
 }
-.btn.big { padding: 13px 22px; font-size: 16px; }
+.btn.big { padding: 14px 26px; font-size: 17px; min-height: 54px; }
 .btn.pose.active, .btn.recording {
   background: linear-gradient(90deg, var(--pink), var(--violet));
   border: none;
@@ -159,13 +224,14 @@ select {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 14px;
+  padding: 10px 12px;
+  min-height: 48px;
+  font-size: 15px;
   max-width: 100%;
 }
 .toggles { display: flex; gap: 18px; flex-wrap: wrap; }
-.check { font-weight: 500; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-.check input { accent-color: var(--pink); width: 16px; height: 16px; }
+.check { font-weight: 500; display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 32px; }
+.check input { accent-color: var(--pink); width: 18px; height: 18px; }
 .hint { color: var(--muted); font-size: 13px; margin: 0; }
 .hint kbd {
   background: var(--surface-2);
@@ -188,8 +254,16 @@ select {
   border-radius: var(--radius);
   padding: 16px;
 }
-.card-emoji { font-size: 34px; }
-.card h3 { margin: 6px 0 4px; font-size: 17px; }
+.hand-diagram {
+  background: #0d0d1a;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+}
+.hand-diagram svg { display: block; width: 100%; height: auto; }
+.hand-diagram line { stroke: var(--green); stroke-width: 0.012; stroke-linecap: round; }
+.hand-diagram circle { fill: var(--green); }
+.card h3 { margin: 10px 0 4px; font-size: 17px; }
 .card p { margin: 4px 0; color: var(--muted); font-size: 14px; }
 .card .fx { color: var(--text); font-weight: 700; }
 .guide-note { color: var(--muted); font-size: 14px; }
@@ -213,6 +287,8 @@ footer {
 
 @media (max-width: 640px) {
   .brand { font-size: 27px; }
-  .overlay-emoji { font-size: 40px; }
-  .btn.big { padding: 11px 16px; font-size: 15px; }
+  .btn.big { padding: 12px 18px; font-size: 16px; }
+  .steps ol { grid-template-columns: 1fr; }
+  .btn { flex: 1 1 44%; }
+  .overlay-actions .btn { flex: 1 1 100%; }
 }

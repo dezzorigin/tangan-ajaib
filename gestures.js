@@ -31,11 +31,39 @@ export function handSize(lm) {
   return dist(lm[0], lm[9]) + 1e-6;
 }
 
-/** List 5 boolean: [jempol, telunjuk, tengah, manis, kelingking]. */
+// Sendi tiap jari (selain jempol): [pangkal, ruas tengah, ujung].
+const FINGER_JOINTS = [null, [5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+// Jari terhitung tegak kalau sudut di ruas tengah di atas nilai ini.
+// Jari lurus penuh sekitar 180 derajat. Jari setengah menekuk sekitar
+// 90-130 derajat. Ambang 140 membedakan keduanya.
+export const EXTENDED_ANGLE_DEG = 140;
+
+/** Sudut di ruas tengah jari (derajat). 180 = lurus, kecil = menekuk. */
+export function fingerAngle(lm, i) {
+  const [mcp, pip, tip] = FINGER_JOINTS[i];
+  const v1x = lm[mcp].x - lm[pip].x;
+  const v1y = lm[mcp].y - lm[pip].y;
+  const v2x = lm[tip].x - lm[pip].x;
+  const v2y = lm[tip].y - lm[pip].y;
+  const n1 = Math.hypot(v1x, v1y);
+  const n2 = Math.hypot(v2x, v2y);
+  if (n1 < 1e-9 || n2 < 1e-9) return 0;
+  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (n1 * n2)));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+/**
+ * List 5 boolean: [jempol, telunjuk, tengah, manis, kelingking].
+ * Jari 1-4 diuji dari sudut sendi, bukan jarak ke pergelangan: uji jarak
+ * gagal pada jari yang hanya setengah menekuk (ujungnya masih lebih jauh
+ * dari pergelangan daripada ruas tengahnya), dan itu posisi metal yang
+ * paling umum. Jempol tetap diuji dari jarak ke pangkal kelingking
+ * karena anatominya beda.
+ */
 export function fingersUp(lm) {
   const up = [dist(lm[4], lm[17]) > dist(lm[3], lm[17])];
   for (let i = 1; i < 5; i++) {
-    up.push(dist(lm[TIPS[i]], lm[0]) > dist(lm[PIPS[i]], lm[0]));
+    up.push(fingerAngle(lm, i) > EXTENDED_ANGLE_DEG);
   }
   return up;
 }
@@ -62,6 +90,40 @@ export function isRock(lm, up) {
   return up[1] && up[4] && !up[2] && !up[3];
 }
 
+/** Peace: telunjuk + tengah tegak, manis + kelingking menekuk. */
+export function isPeace(lm, up) {
+  return up[1] && up[2] && !up[3] && !up[4];
+}
+
+/** OK: jempol & telunjuk bersentuhan membentuk lingkaran, 3 jari lain tegak. */
+export function isOk(lm, up) {
+  const close = dist(lm[4], lm[8]) < 0.45 * handSize(lm);
+  return close && up[1] && up[2] && up[3] && up[4];
+}
+
+/** Telapak terbuka: kelima jari tegak. */
+export function isOpenPalm(lm, up) {
+  return up.every(Boolean);
+}
+
+/**
+ * Klasifikasi satu tangan → nama efek:
+ * 'sparkle' | 'love' | 'rain' | 'disco' | 'bubbles' | 'fireworks' | ''.
+ * Urutan prioritas: OK > love > jempol bawah > metal > peace > telapak.
+ * OK dicek sebelum love karena keduanya sama-sama menyentuhkan jempol
+ * dan telunjuk; yang membedakan adalah 3 jari lainnya.
+ */
+export function classifyHand(lm) {
+  const up = fingersUp(lm);
+  if (isOk(lm, up)) return { up, gesture: "sparkle" };
+  if (isFingerHeart(lm, up)) return { up, gesture: "love" };
+  if (isThumbDown(lm, up)) return { up, gesture: "rain" };
+  if (isRock(lm, up)) return { up, gesture: "disco" };
+  if (isPeace(lm, up)) return { up, gesture: "bubbles" };
+  if (isOpenPalm(lm, up)) return { up, gesture: "fireworks" };
+  return { up, gesture: "" };
+}
+
 /**
  * Dua tangan membentuk hati: ujung jempol & telunjuk saling bertemu.
  * @param {Array<Array<{x:number,y:number}>>} hands - daftar landmark tangan.
@@ -81,18 +143,6 @@ export function twoHandHeart(hands) {
   return null;
 }
 
-/**
- * Klasifikasi satu tangan → nama efek: 'love' | 'rain' | 'disco' | ''.
- * Urutan prioritas sama seperti aslinya: love > jempol bawah > metal.
- */
-export function classifyHand(lm) {
-  const up = fingersUp(lm);
-  if (isFingerHeart(lm, up)) return { up, gesture: "love" };
-  if (isThumbDown(lm, up)) return { up, gesture: "rain" };
-  if (isRock(lm, up)) return { up, gesture: "disco" };
-  return { up, gesture: "" };
-}
-
 // ---------------------------------------------------------- pose sintetis ---
 // Dipakai Mode Simulasi (tanpa kamera) dan unit test. Pose dibangun dalam
 // frame lokal (a = sepanjang jari, b = menyamping), lalu diputar (tilt) dan
@@ -110,11 +160,13 @@ function localPose(kind) {
     [0.095, 0.045], [0.15, 0.045], [0.20, 0.045], [0.245, 0.045],
   ];
   // Jari menekuk: ujung lebih dekat ke pergelangan daripada ruas tengah.
+  // Ruas tengah diletakkan sedikit di luar pangkal supaya sudut sendinya
+  // terhitung (bukan nol): jari menekuk penuh bersudut dekat 0 derajat.
   const folded = {
-    6: [0.10, -0.02], 7: [0.07, -0.02], 8: [0.045, -0.02],
-    10: [0.10, 0], 11: [0.07, 0], 12: [0.045, 0],
-    14: [0.095, 0.02], 15: [0.065, 0.02], 16: [0.04, 0.02],
-    18: [0.09, 0.045], 19: [0.06, 0.045], 20: [0.035, 0.045],
+    6: [0.12, -0.02], 7: [0.09, -0.02], 8: [0.05, -0.02],
+    10: [0.125, 0], 11: [0.095, 0], 12: [0.05, 0],
+    14: [0.12, 0.02], 15: [0.09, 0.02], 16: [0.045, 0.02],
+    18: [0.115, 0.045], 19: [0.085, 0.045], 20: [0.04, 0.045],
   };
   const pose = open.map((p) => [...p]);
   if (kind === "open") return pose;
@@ -143,12 +195,54 @@ function localPose(kind) {
     pose[18] = [0.15, 0.045]; pose[19] = [0.20, 0.045]; pose[20] = [0.245, 0.045];
     return pose;
   }
+  if (kind === "rockloose") {
+    // Metal yang biasa gagal: tengah + manis hanya setengah menekuk
+    // (ujungnya masih lebih jauh dari pergelangan daripada ruas tengahnya,
+    // jadi uji jarak lama membacanya tegak). Sudut sendinya ~100 derajat.
+    Object.assign(pose, folded, {
+      2: [0.07, -0.07], 3: [0.09, -0.085], 4: [0.10, -0.09],
+    });
+    pose[6] = [0.16, -0.02]; pose[7] = [0.215, -0.02]; pose[8] = [0.27, -0.02];
+    pose[10] = [0.175, 0]; pose[11] = [0.19, 0.03]; pose[12] = [0.185, 0.06];
+    pose[14] = [0.165, 0.02]; pose[15] = [0.18, 0.05]; pose[16] = [0.175, 0.08];
+    pose[18] = [0.15, 0.045]; pose[19] = [0.20, 0.045]; pose[20] = [0.245, 0.045];
+    return pose;
+  }
+  if (kind === "rockweakpinky") {
+    // Metal dengan kelingking yang kurang tegak (sudut sendi ~167 derajat).
+    Object.assign(pose, folded, {
+      2: [0.07, -0.07], 3: [0.09, -0.085], 4: [0.10, -0.09],
+    });
+    pose[6] = [0.16, -0.02]; pose[7] = [0.215, -0.02]; pose[8] = [0.27, -0.02];
+    pose[18] = [0.15, 0.045]; pose[19] = [0.195, 0.05]; pose[20] = [0.235, 0.065];
+    return pose;
+  }
+  if (kind === "peace") {
+    // Telunjuk + tengah tegak, manis + kelingking menekuk, jempol diselipkan.
+    Object.assign(pose, folded, {
+      2: [0.07, -0.06], 3: [0.10, -0.075], 4: [0.12, -0.085],
+    });
+    pose[6] = [0.16, -0.02]; pose[7] = [0.215, -0.02]; pose[8] = [0.27, -0.02];
+    pose[10] = [0.175, 0]; pose[11] = [0.235, 0]; pose[12] = [0.295, 0];
+    return pose;
+  }
+  if (kind === "ok") {
+    // Jempol & telunjuk bersentuhan, 3 jari lain tegak.
+    Object.assign(pose, folded, {
+      2: [0.13, -0.06], 3: [0.19, -0.045], 4: [0.24, -0.03],
+    });
+    pose[6] = [0.16, -0.02]; pose[7] = [0.215, -0.02]; pose[8] = [0.27, -0.02];
+    pose[10] = [0.175, 0]; pose[11] = [0.235, 0]; pose[12] = [0.295, 0];
+    pose[14] = [0.165, 0.02]; pose[15] = [0.22, 0.02]; pose[16] = [0.275, 0.02];
+    pose[18] = [0.15, 0.045]; pose[19] = [0.20, 0.045]; pose[20] = [0.245, 0.045];
+    return pose;
+  }
   throw new Error(`pose tidak dikenal: ${kind}`);
 }
 
 /**
  * Bangun 21 landmark sintetis.
- * @param {string} kind 'open' | 'love' | 'thumbdown' | 'rock'
+ * @param {string} kind 'open' | 'love' | 'thumbdown' | 'rock' | 'rockloose' | 'rockweakpinky' | 'peace' | 'ok'
  * @param {number} cx, cy posisi pergelangan (ternormalisasi 0..1)
  * @param {number} s skala (1 ≈ tangan setinggi ~30% layar)
  * @param {number} tiltDeg putaran jari dari vertikal (positif = condong kanan)

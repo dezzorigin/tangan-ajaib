@@ -1,11 +1,11 @@
 /**
  * app.js — TanganAjaib (web)
- * Port web dari hand_effects.py (gavin-ui): deteksi tangan MediaPipe di
- * browser + efek Hujan+Petir, Spam Love, Disko+Laser — semua real-time.
+ * Port web dari hand_effects.py (gavin-ui): deteksi tangan di browser +
+ * efek hujan, hati, disko, kembang api, gelembung, dan cincin.
  *
- * Arsitektur: tidak ada build step. MediaPipe Tasks Vision dimuat dari CDN
- * (jsdelivr) secara lazy saat kamera dinyalakan; Mode Simulasi jalan tanpa
- * CDN/kamera karena memakai pose sintetis dari gestures.js.
+ * Arsitektur: tidak ada build step. Model deteksi tangan dimuat dari CDN
+ * secara lazy saat kamera dinyalakan; latihan jalan tanpa CDN/kamera
+ * karena memakai pose sintetis dari gestures.js.
  */
 import {
   dist,
@@ -34,6 +34,35 @@ const SELFIE_MODEL_URL =
 const HOLD_TIME = 0.10; // efek bertahan sebentar setelah gestur hilang (s)
 const HEART_SPAWN_EVERY = 2;
 const HEART_MAX_PARTICLES = 70;
+
+// Kunci efek di state (counts/lastSeen/power/manualUntil).
+const EFFECT_KEYS = ["rain", "heart", "disco", "fireworks", "bubbles", "sparkle"];
+// Nama efek yang tampil di layar, dari nama gestur classifyHand.
+const GESTURE_LABELS = {
+  rain: "Hujan + petir",
+  love: "Spam love",
+  disco: "Disko + laser",
+  fireworks: "Kembang api",
+  bubbles: "Gelembung",
+  sparkle: "Cincin",
+};
+// Nama yang sama, dari kunci hitungan efek (love dihitung sebagai heart).
+const COUNT_LABELS = {
+  rain: "Hujan + petir",
+  heart: "Spam love",
+  disco: "Disko + laser",
+  fireworks: "Kembang api",
+  bubbles: "Gelembung",
+  sparkle: "Cincin",
+};
+const GESTURE_COUNT_KEY = {
+  rain: "rain",
+  love: "heart",
+  disco: "disco",
+  fireworks: "fireworks",
+  bubbles: "bubbles",
+  sparkle: "sparkle",
+};
 
 // Palet hati pastel (dikonversi BGR -> RGB dari aslinya).
 const PALETTE = [
@@ -69,15 +98,17 @@ const state = {
   lastDetectTs: 0,
   hands: [], // [{lm, up, gesture, side}]
   centerHeart: null,
-  counts: { rain: 0, heart: 0, disco: 0 },
-  lastSeen: { rain: 0, heart: 0, disco: 0 },
-  power: { rain: 1, heart: 1, disco: 1 },
-  manualUntil: { rain: 0, heart: 0, disco: 0 },
+  counts: Object.fromEntries(EFFECT_KEYS.map((k) => [k, 0])),
+  lastSeen: Object.fromEntries(EFFECT_KEYS.map((k) => [k, 0])),
+  power: Object.fromEntries(EFFECT_KEYS.map((k) => [k, 1])),
+  manualUntil: Object.fromEntries(EFFECT_KEYS.map((k) => [k, 0])),
   spawnTick: 0,
   fps: 0,
   recording: null,
   recordChunks: [],
   lastFrameAt: 0,
+  sound: true,
+  lastAnnounced: "",
 };
 
 // ------------------------------------------------------------ util gambar ---
@@ -420,9 +451,176 @@ class Disco {
   }
 }
 
+// ------------------------------------------------- efek: kembang api ------
+class Fireworks {
+  constructor() {
+    this.rockets = [];
+    this.sparks = [];
+    this.nextLaunch = 0;
+  }
+  launch(x, y, w, h) {
+    this.rockets.push({
+      x: rand(w * 0.1, w * 0.9),
+      y: h + 10,
+      tx: x ?? rand(w * 0.2, w * 0.8),
+      ty: y ?? rand(h * 0.15, h * 0.45),
+      speed: rand(9, 13),
+      hue: Math.floor(rand(0, 360)),
+    });
+  }
+  explode(x, y, hue) {
+    for (let i = 0; i < 28; i++) {
+      const a = rand(0, Math.PI * 2);
+      const sp = rand(1.5, 6.5);
+      this.sparks.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: Math.floor(rand(35, 65)),
+        hue,
+        size: rand(1.5, 3.5),
+      });
+    }
+  }
+  updateDraw(c, w, h, active, points, now) {
+    if (active && now >= this.nextLaunch) {
+      const p = points.length ? choice(points) : null;
+      this.launch(p ? p[0] : null, p ? p[1] : null, w, h);
+      this.nextLaunch = now + rand(0.35, 0.8);
+    }
+    const aliveRockets = [];
+    for (const r of this.rockets) {
+      const dx = r.tx - r.x;
+      const dy = r.ty - r.y;
+      const d = Math.hypot(dx, dy);
+      const step = Math.min(d, r.speed);
+      r.x += (dx / (d || 1)) * step;
+      r.y += (dy / (d || 1)) * step;
+      c.beginPath();
+      c.arc(r.x, r.y, 3, 0, Math.PI * 2);
+      c.fillStyle = `hsl(${r.hue} 100% 70%)`;
+      c.fill();
+      if (d <= r.speed + 1) this.explode(r.x, r.y, r.hue);
+      else aliveRockets.push(r);
+    }
+    this.rockets = aliveRockets;
+    const aliveSparks = [];
+    for (const s of this.sparks) {
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vy += 0.07;
+      s.vx *= 0.985;
+      s.life -= 1;
+      if (s.life > 0) {
+        c.globalAlpha = Math.min(1, s.life / 25);
+        c.beginPath();
+        c.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        c.fillStyle = `hsl(${s.hue} 100% 65%)`;
+        c.fill();
+        aliveSparks.push(s);
+      }
+    }
+    c.globalAlpha = 1;
+    this.sparks = aliveSparks;
+  }
+}
+
+// --------------------------------------------------- efek: gelembung -------
+class Bubbles {
+  constructor() {
+    this.bubbles = [];
+  }
+  spawn(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      this.bubbles.push({
+        x: x + rand(-25, 25),
+        y: y + rand(-10, 10),
+        r: rand(8, 26),
+        vy: rand(0.7, 1.8),
+        wob: rand(0, Math.PI * 2),
+        life: Math.floor(rand(120, 220)),
+      });
+    }
+  }
+  updateDraw(c, w, h, active, points) {
+    if (active && this.bubbles.length < 60) {
+      const p = points.length ? choice(points) : [rand(w * 0.2, w * 0.8), h * 0.8];
+      this.spawn(p[0], p[1], 1);
+    }
+    const alive = [];
+    for (const b of this.bubbles) {
+      b.y -= b.vy;
+      b.x += Math.sin(b.wob) * 0.7;
+      b.wob += 0.05;
+      b.life -= 1;
+      if (b.life > 0 && b.y > -40) {
+        c.globalAlpha = Math.min(0.75, b.life / 60);
+        c.beginPath();
+        c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        c.fillStyle = "rgba(180,230,255,0.18)";
+        c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.8)";
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.beginPath();
+        c.arc(b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.25, Math.PI, Math.PI * 1.6);
+        c.strokeStyle = "rgba(255,255,255,0.9)";
+        c.stroke();
+        alive.push(b);
+      }
+    }
+    c.globalAlpha = 1;
+    this.bubbles = alive;
+  }
+}
+
+// ------------------------------------------------------ efek: cincin -------
+class SparkleRing {
+  constructor() {
+    this.rings = [];
+    this.next = 0;
+  }
+  updateDraw(c, active, points, now) {
+    if (active && now >= this.next) {
+      for (const [x, y] of points.length ? points : []) {
+        this.rings.push({ x, y, r: 8, alpha: 1 });
+      }
+      this.next = now + 0.45;
+    }
+    const alive = [];
+    for (const ring of this.rings) {
+      ring.r += 3.4;
+      ring.alpha -= 0.022;
+      if (ring.alpha > 0) {
+        c.globalAlpha = ring.alpha;
+        c.beginPath();
+        c.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+        c.strokeStyle = "#ffd94d";
+        c.lineWidth = 3;
+        c.stroke();
+        c.beginPath();
+        c.arc(ring.x, ring.y, ring.r * 0.7, 0, Math.PI * 2);
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 1.5;
+        c.stroke();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + ring.r * 0.05;
+          drawSparkle(c, ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 5, "#fff3b0");
+        }
+        alive.push(ring);
+      }
+    }
+    c.globalAlpha = 1;
+    this.rings = alive;
+  }
+}
+
 const hearts = new Hearts();
 const rain = new Rain();
 const disco = new Disco();
+const fireworks = new Fireworks();
+const bubbles = new Bubbles();
+const sparkleRing = new SparkleRing();
 
 // Canvases bantu (dibuat sekali, ukuran mengikuti canvas utama).
 const frameCanvas = document.createElement("canvas");
@@ -447,16 +645,107 @@ function setStatus(msg, isError = false) {
   statusbar.classList.toggle("error", isError);
 }
 
+/** Efek yang paling banyak tangannya saat ini, atau "" bila tidak ada. */
+function dominantGesture() {
+  let best = "";
+  let bestN = 0;
+  for (const k of EFFECT_KEYS) {
+    if (state.counts[k] > bestN) {
+      best = k;
+      bestN = state.counts[k];
+    }
+  }
+  return best;
+}
+
+/** Tampilkan nama efek besar-besar di tengah layar, lalu hilangkan. */
+function showBigLabel(text) {
+  const el = $("bigLabel");
+  el.textContent = text;
+  el.classList.remove("show");
+  void el.offsetWidth; // mulai ulang animasi
+  el.classList.add("show");
+}
+
+// ------------------------------------------------------------- bunyi --------
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch {
+      audioCtx = null;
+    }
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+}
+
+/** Bunyi pendek saat efek dikenali. Nada beda per efek. */
+function chime(kind) {
+  if (!state.sound || !audioCtx) return;
+  const freqs = { rain: 220, heart: 523, disco: 330, fireworks: 660, bubbles: 440, sparkle: 784 };
+  const f = freqs[kind] || 440;
+  try {
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.1, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + 0.4);
+  } catch {
+    // bunyi gagal: efek visual tetap jalan
+  }
+}
+
+/**
+ * Gambar diagram pose tangan (kerangka) ke setiap elemen
+ * [data-pose-diagram]. Diagram memakai pose sintetis yang sama dengan
+ * deteksi, jadi gambarnya sama persis dengan yang dikenali.
+ */
+function renderHandDiagrams() {
+  document.querySelectorAll("[data-pose-diagram]").forEach((el) => {
+    const kind = el.dataset.poseDiagram;
+    const hands = kind === "twoheart"
+      ? makeTwoHandHeart(0.5, 0.55, 0.85)
+      : [makePose(kind, 0.5, 0.55, 0.85)];
+    const parts = [];
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (const lm of hands) {
+      for (const p of lm) {
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+      }
+      for (const [a, b] of HAND_CONNECTIONS) {
+        parts.push(`<line x1="${lm[a].x.toFixed(3)}" y1="${lm[a].y.toFixed(3)}" x2="${lm[b].x.toFixed(3)}" y2="${lm[b].y.toFixed(3)}"/>`);
+      }
+      for (const p of lm) {
+        parts.push(`<circle cx="${p.x.toFixed(3)}" cy="${p.y.toFixed(3)}" r="0.012"/>`);
+      }
+    }
+    const pad = 0.06;
+    const vx = Math.max(0, minX - pad);
+    const vy = Math.max(0, minY - pad);
+    const vw = Math.min(1 - vx, maxX - minX + pad * 2);
+    const vh = Math.min(1 - vy, maxY - minY + pad * 2);
+    el.innerHTML = `<svg viewBox="${vx.toFixed(3)} ${vy.toFixed(3)} ${vw.toFixed(3)} ${vh.toFixed(3)}" role="img" aria-label="Diagram pose tangan">${parts.join("")}</svg>`;
+  });
+}
+
 // ------------------------------------------------------------- model AI -----
 async function ensureHandLandmarker() {
   if (state.handLandmarker) return state.handLandmarker;
   if (state.modelsLoading) return null;
   state.modelsLoading = true;
-  setStatus("Memuat model deteksi tangan (MediaPipe)…");
+  setStatus("Menyiapkan deteksi tangan.");
   try {
     const vision = await import(TASKS_VISION_URL);
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-    // Coba GPU dulu; kalau WebGL tidak tersedia (mis. headless / perangkat
+    // Coba GPU dulu; kalau tidak tersedia (mis. headless / perangkat
     // lama), jatuh ke CPU supaya tetap jalan.
     for (const delegate of ["GPU", "CPU"]) {
       try {
@@ -468,7 +757,7 @@ async function ensureHandLandmarker() {
           minHandPresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
         });
-        setStatus(`Model tangan siap (delegate ${delegate}).`);
+        setStatus("Deteksi tangan siap.");
         return state.handLandmarker;
       } catch (err) {
         console.warn(`HandLandmarker delegate ${delegate} gagal:`, err.message || err);
@@ -477,7 +766,7 @@ async function ensureHandLandmarker() {
     throw new Error("GPU dan CPU gagal");
   } catch (err) {
     console.error("Gagal memuat HandLandmarker:", err);
-    setStatus("Model tangan gagal dimuat (cek internet/CDN). Mode Simulasi tetap bisa dipakai.", true);
+    setStatus("Deteksi tangan gagal dimuat. Periksa internet, lalu coba lagi. Latihan tanpa kamera tetap bisa dipakai.", true);
     return null;
   } finally {
     state.modelsLoading = false;
@@ -577,10 +866,10 @@ async function listCameras() {
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    setStatus("Browser ini tidak mendukung kamera (butuh HTTPS/localhost). Coba Mode Simulasi.", true);
+    setStatus("Browser ini tidak mendukung kamera. Pakai latihan tanpa kamera.", true);
     return;
   }
-  setStatus("Meminta izin kamera…");
+  setStatus("Meminta izin kamera.");
   try {
     const deviceId = $("cameraSelect").value;
     const constraints = {
@@ -598,11 +887,12 @@ async function startCamera() {
     $("startOverlay").hidden = true;
     $("hud").hidden = false;
     $("btnStopCam").disabled = false;
-    setStatus("Kamera aktif — arahkan tanganmu ke kamera.");
+    setStatus("Kamera aktif. Tunjukkan tanganmu.");
+    ensureAudio();
     ensureHandLandmarker();
   } catch (err) {
     console.error("getUserMedia gagal:", err);
-    setStatus("Kamera tidak bisa dibuka (izin ditolak / dipakai aplikasi lain). Coba Mode Simulasi.", true);
+    setStatus("Kamera tidak bisa dibuka. Periksa izin kamera atau pakai latihan tanpa kamera.", true);
   }
 }
 
@@ -632,7 +922,8 @@ function startSim() {
   $("startOverlay").hidden = true;
   $("hud").hidden = false;
   $("btnStopCam").disabled = true;
-  setStatus("Mode Simulasi — gerakkan mouse/jari di atas video, pilih gestur di bawah.");
+  ensureAudio();
+  setStatus("Latihan tanpa kamera. Gerakkan mouse di atas layar dan pilih gestur.");
 }
 
 function simHands(now) {
@@ -680,7 +971,7 @@ function drawSimBackground(c, w, h, now) {
   c.fillStyle = "rgba(255,255,255,0.55)";
   c.font = "600 15px system-ui, sans-serif";
   c.textAlign = "center";
-  c.fillText("MODE SIMULASI — gerakkan mouse / sentuh layar untuk menggerakkan tangan", w / 2, 28);
+  c.fillText("Latihan tanpa kamera. Gerakkan mouse untuk menggerakkan tangan.", w / 2, 28);
   c.textAlign = "left";
 }
 
@@ -705,7 +996,7 @@ function drawSkeleton(c, hands) {
     }
     if (state.showLabels) {
       const wrist = pts[0];
-      const gestureName = { love: "Love", rain: "Jempol bawah", disco: "Metal", "": "" }[hand.gesture];
+      const gestureName = { love: "Love", rain: "Jempol bawah", disco: "Metal", fireworks: "Telapak", bubbles: "Peace", sparkle: "OK", "": "" }[hand.gesture];
       const names = FINGER_NAMES.filter((_, i) => hand.up[i]).join(", ");
       const S = w / 640;
       c.font = `600 ${Math.round(13 * S + 4)}px system-ui, sans-serif`;
@@ -723,11 +1014,12 @@ function drawSkeleton(c, hands) {
 }
 
 function updateHud() {
-  $("pillFps").textContent = `${Math.round(state.fps)} FPS`;
   $("pillHands").textContent = `${state.hands.length} tangan`;
-  $("pillRain").hidden = !(state.counts.rain > 0 || performance.now() / 1000 < state.manualUntil.rain);
-  $("pillLove").hidden = !(state.counts.heart > 0 || performance.now() / 1000 < state.manualUntil.heart);
-  $("pillDisco").hidden = !(state.counts.disco > 0 || performance.now() / 1000 < state.manualUntil.disco);
+  const now = performance.now() / 1000;
+  for (const k of EFFECT_KEYS) {
+    const pill = $(`pill-${k}`);
+    if (pill) pill.hidden = !(state.counts[k] > 0 || now < state.manualUntil[k]);
+  }
 }
 
 async function frame(nowMs) {
@@ -776,26 +1068,36 @@ async function frame(nowMs) {
   }
 
   // --- 2. hitung gestur & efek aktif
-  const counts = { rain: 0, heart: 0, disco: 0 };
+  const counts = Object.fromEntries(EFFECT_KEYS.map((k) => [k, 0]));
   const heartPts = [];
   const bigPts = [];
+  const spawn = { fireworks: [], bubbles: [], sparkle: [] };
   if (hands.length) {
     const lmList = hands.map((hd) => hd.lm);
     center = twoHandHeart(lmList);
     for (const hand of hands) {
+      const lm = hand.lm;
       if (center) {
         counts.heart += 1;
         hand.gesture = "love";
       } else if (hand.gesture === "love") {
         counts.heart += 1;
-        const px = ((hand.lm[4].x + hand.lm[8].x) / 2) * w;
-        const py = ((hand.lm[4].y + hand.lm[8].y) / 2) * h;
+        const px = ((lm[4].x + lm[8].x) / 2) * w;
+        const py = ((lm[4].y + lm[8].y) / 2) * h;
         heartPts.push([px, py, 2]);
         bigPts.push([px, py]);
-      } else if (hand.gesture === "rain") {
-        counts.rain += 1;
-      } else if (hand.gesture === "disco") {
-        counts.disco += 1;
+      } else if (hand.gesture) {
+        const key = GESTURE_COUNT_KEY[hand.gesture];
+        if (key) {
+          counts[key] += 1;
+          if (key === "fireworks") {
+            spawn.fireworks.push([((lm[0].x + lm[9].x) / 2) * w, ((lm[0].y + lm[9].y) / 2) * h]);
+          } else if (key === "bubbles") {
+            spawn.bubbles.push([lm[8].x * w, lm[8].y * h], [lm[12].x * w, lm[12].y * h]);
+          } else if (key === "sparkle") {
+            spawn.sparkle.push([((lm[4].x + lm[8].x) / 2) * w, ((lm[4].y + lm[8].y) / 2) * h]);
+          }
+        }
       }
     }
     if (center) {
@@ -806,15 +1108,23 @@ async function frame(nowMs) {
     }
   }
   state.counts = counts;
-  for (const k of ["rain", "heart", "disco"]) {
+  for (const k of EFFECT_KEYS) {
     if (counts[k] > 0) state.lastSeen[k] = now;
     state.power[k] = Math.min(2, counts[k] || 1);
   }
-  const active = {
-    rain: now - state.lastSeen.rain < HOLD_TIME || now < state.manualUntil.rain,
-    heart: now - state.lastSeen.heart < HOLD_TIME || now < state.manualUntil.heart,
-    disco: now - state.lastSeen.disco < HOLD_TIME || now < state.manualUntil.disco,
-  };
+  const active = {};
+  for (const k of EFFECT_KEYS) {
+    active[k] = now - state.lastSeen[k] < HOLD_TIME || now < state.manualUntil[k];
+  }
+  // Label besar + bunyi saat gestur baru dikenali.
+  const dom = dominantGesture();
+  if (dom && dom !== state.lastAnnounced) {
+    state.lastAnnounced = dom;
+    showBigLabel(COUNT_LABELS[dom]);
+    chime(dom);
+  } else if (!dom) {
+    state.lastAnnounced = "";
+  }
 
   // --- 3. gambar frame dasar
   if (state.mode === "camera" && video.readyState >= 2) {
@@ -880,16 +1190,21 @@ async function frame(nowMs) {
   }
   hearts.updateDraw(ctx, bigPts, S, now);
 
+  // --- 6b. efek baru: kembang api, gelembung, cincin
+  fireworks.updateDraw(ctx, w, h, active.fireworks, spawn.fireworks, now);
+  bubbles.updateDraw(ctx, w, h, active.bubbles, spawn.bubbles);
+  sparkleRing.updateDraw(ctx, active.sparkle, spawn.sparkle, now);
+
   // --- 7. kerangka tangan + label
   if (state.showSkeleton && hands.length) drawSkeleton(ctx, hands);
 
   // --- 8. teks bantuan (di canvas, mengikuti aslinya)
   ctx.font = `600 ${Math.round(12 * S + 3)}px system-ui, sans-serif`;
   ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.fillText("Jempol bawah=Hujan+Petir  |  Love=Spam love  |  Metal=Disko+Laser", 10, h - 26 * S);
+  ctx.fillText("Jempol bawah = hujan · Love = hati · Metal = disko · Telapak = kembang api", 10, h - 26 * S);
   ctx.font = `${Math.round(10 * S + 3)}px system-ui, sans-serif`;
   ctx.fillStyle = "rgba(200,200,200,0.9)";
-  ctx.fillText("1/2/3=coba efek  |  F=layar penuh  |  M=cermin  |  S=foto", 10, h - 10 * S);
+  ctx.fillText("Peace = gelembung · OK = cincin · 1 hujan, 2 love, 3 disko, 4 kembang api, 5 gelembung, 6 cincin", 10, h - 10 * S);
 
   updateHud();
   } finally {
@@ -910,7 +1225,7 @@ function snapshot() {
   canvas.toBlob((blob) => {
     if (blob) {
       downloadBlob(blob, `tangan-ajaib-${Date.now()}.png`);
-      setStatus("Foto tersimpan (PNG).");
+      setStatus("Foto tersimpan.");
     }
   }, "image/png");
 }
@@ -934,16 +1249,16 @@ function toggleRecording() {
     rec.onstop = () => {
       const blob = new Blob(state.recordChunks, { type: "video/webm" });
       downloadBlob(blob, `tangan-ajaib-${Date.now()}.webm`);
-      setStatus("Video tersimpan (WebM).");
+      setStatus("Video tersimpan.");
       state.recording = null;
-      btn.textContent = "⏺ Rekam Video";
+      btn.textContent = "Rekam video";
       btn.classList.remove("recording");
     };
     rec.start(250);
     state.recording = rec;
-    btn.textContent = "⏹ Berhenti Rekam";
+    btn.textContent = "Berhenti rekam";
     btn.classList.add("recording");
-    setStatus("Merekam… tekan lagi untuk berhenti & unduh.");
+    setStatus("Merekam. Tekan lagi untuk berhenti dan mengunduh.");
   } catch (err) {
     console.error("MediaRecorder gagal:", err);
     setStatus("Perekaman tidak didukung browser ini.", true);
@@ -953,6 +1268,9 @@ function toggleRecording() {
 function triggerEffect(kind, seconds = 3) {
   state.manualUntil[kind] = performance.now() / 1000 + seconds;
   state.lastSeen[kind] = performance.now() / 1000;
+  ensureAudio();
+  showBigLabel(COUNT_LABELS[kind]);
+  chime(kind);
 }
 
 // ------------------------------------------------------------------- UI -----
@@ -974,6 +1292,9 @@ function wireUI() {
   $("btnFxRain").addEventListener("click", () => triggerEffect("rain"));
   $("btnFxLove").addEventListener("click", () => triggerEffect("heart"));
   $("btnFxDisco").addEventListener("click", () => triggerEffect("disco"));
+  $("btnFxFireworks").addEventListener("click", () => triggerEffect("fireworks"));
+  $("btnFxBubbles").addEventListener("click", () => triggerEffect("bubbles"));
+  $("btnFxSparkle").addEventListener("click", () => triggerEffect("sparkle"));
   $("btnShot").addEventListener("click", snapshot);
   $("btnRec").addEventListener("click", toggleRecording);
   $("btnFull").addEventListener("click", () => {
@@ -989,6 +1310,10 @@ function wireUI() {
   });
   $("chkLabels").addEventListener("change", (e) => {
     state.showLabels = e.target.checked;
+  });
+  $("chkSound").addEventListener("change", (e) => {
+    state.sound = e.target.checked;
+    if (state.sound) ensureAudio();
   });
   const updatePointer = (e) => {
     const rect = canvas.getBoundingClientRect();
@@ -1007,6 +1332,9 @@ function wireUI() {
     if (k === "1") triggerEffect("rain");
     else if (k === "2") triggerEffect("heart");
     else if (k === "3") triggerEffect("disco");
+    else if (k === "4") triggerEffect("fireworks");
+    else if (k === "5") triggerEffect("bubbles");
+    else if (k === "6") triggerEffect("sparkle");
     else if (k === "f") $("btnFull").click();
     else if (k === "m") {
       state.mirror = !state.mirror;
@@ -1028,4 +1356,13 @@ video.addEventListener("loadedmetadata", fitCanvasToVideo);
 
 wireUI();
 listCameras();
+renderHandDiagrams();
+// Tautan langsung ke latihan: ?pose=rock (atau love, peace, ok, open,
+// thumbdown, twoheart) langsung membuka latihan dengan pose itu.
+const poseParam = new URLSearchParams(location.search).get("pose");
+if (poseParam && ["open", "love", "thumbdown", "rock", "twoheart", "peace", "ok"].includes(poseParam)) {
+  state.simPose = poseParam;
+  document.querySelectorAll(".btn.pose").forEach((b) => b.classList.toggle("active", b.dataset.pose === poseParam));
+  startSim();
+}
 requestAnimationFrame(frame);

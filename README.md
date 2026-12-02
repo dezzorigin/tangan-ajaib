@@ -1,35 +1,41 @@
-# ✋ TanganAjaib
+# TanganAjaib
 
-**Efek tangan viral ala TikTok — langsung di browser, tanpa install.**
+**Buat efek video dengan tangan, langsung di browser, tanpa install.**
 
-Gerakkan tangan di depan kamera dan picu efeknya secara real-time:
+Gerakkan tangan di depan kamera dan picu efeknya:
 
 | Gestur | Efek |
 |---|---|
-| 👎 Jempol bawah | 🌧 Hujan + Petir |
-| 🫰 Love (jempol & telunjuk bersentuhan) | 💗 Spam hati imut |
-| 🫶 Love 2 tangan (dua tangan membentuk hati) | 💗 Hujan hati raksasa |
-| 🤟 Metal (telunjuk + kelingking) | 🪩 Disko + Laser |
+| Jempol bawah | Hujan + petir |
+| Love (jempol dan telunjuk bersentuhan) | Spam hati |
+| Hati 2 tangan (dua tangan membentuk hati) | Hujan hati raksasa |
+| Metal (telunjuk dan kelingking tegak) | Disko + laser |
+| Telapak (lima jari terbuka) | Kembang api |
+| Peace (telunjuk dan tengah membentuk V) | Gelembung |
+| OK (jempol dan telunjuk membentuk lingkaran) | Cincin |
 
 ## Coba langsung
 
-Buka **https://tangan-ajaib.pages.dev** → klik **Nyalakan Kamera** → buat gestur di atas.
+Buka **https://tangan-ajaib.pages.dev**, klik **Nyalakan kamera**, lalu buat salah satu gestur di atas.
 
-Tidak ada kamera? Klik **Coba tanpa kamera** (Mode Simulasi): gerakkan mouse di atas video dan pilih gestur — efeknya tetap jalan.
+Tidak ada kamera? Klik **Latihan tanpa kamera**: gerakkan mouse di atas layar dan pilih gestur. Efeknya tetap jalan.
+
+Tautan langsung ke satu gestur juga bisa: `https://tangan-ajaib.pages.dev/?pose=rock` membuka latihan dengan pose metal. Ganti `rock` dengan `open`, `love`, `thumbdown`, `twoheart`, `peace`, atau `ok`.
 
 ## Fitur
 
-- **Deteksi tangan real-time** (MediaPipe Tasks Vision, max 2 tangan) — berjalan 100% di browser, video tidak pernah diunggah.
-- **3 efek** yang di-port setia dari aslinya: hujan + petir (kilatan, langit menggelap), hati imut berwajah (pastel, berdenyut, sparkle), disko + laser (lampu sorot warna-warni, laser, strobo, badan tetap di depan via segmentasi).
-- **Dua tangan = efek lebih heboh** (power ganda: laser lebih banyak, hujan lebih deras).
-- **Rekam video (WebM)** dan **foto (PNG)** langsung dari canvas — siap posting ke TikTok.
-- **Mode Simulasi** — coba tanpa kamera, cocok untuk testing & demo.
-- **Pintasan keyboard**: `1` hujan · `2` love · `3` disko · `F` layar penuh · `M` cermin · `S` foto.
-- **Ganti kamera**, mode cermin (selfie), tampil/sembunyi kerangka tangan & label gestur.
+- **Deteksi tangan** (MediaPipe Tasks Vision, max 2 tangan). Berjalan 100% di browser. Video tidak pernah diunggah.
+- **6 efek**: hujan + petir, spam hati, disko + laser, kembang api, gelembung, cincin. Tiga yang pertama di-port dari aslinya. Tiga sisanya tambahan versi web.
+- **Dua tangan = efek lebih besar** (laser lebih banyak, hujan lebih deras).
+- **Nama efek tampil besar** di layar saat gestur dikenali, plus bunyi pendek. Bunyi bisa dimatikan.
+- **Rekam video (WebM)** dan **foto (PNG)** langsung dari layar. Siap posting ke TikTok.
+- **Latihan tanpa kamera**. Cocok untuk mencoba dan demo.
+- **Pintasan keyboard**: `1` hujan · `2` love · `3` disko · `4` kembang api · `5` gelembung · `6` cincin · `F` layar penuh · `M` cermin · `S` foto.
+- **Ganti kamera**, cermin, tampil/sembunyi kerangka tangan dan label gestur.
 
 ## Jalankan lokal
 
-Tidak butuh build — ini situs statis. Tapi kamera butuh konteks aman (HTTPS/localhost), jadi jalankan lewat server lokal, bukan `file://`:
+Tidak butuh build. Ini situs statis. Kamera butuh konteks aman (HTTPS/localhost), jadi jalankan lewat server lokal, bukan `file://`:
 
 ```bash
 python3 -m http.server 8000
@@ -50,11 +56,11 @@ Matematika deteksi gestur punya unit test (Node, tanpa browser):
 node --test test/gestures.test.mjs
 ```
 
-Test memakai pose sintetis yang sama dengan Mode Simulasi, jadi test ini sekaligus memverifikasi mode simulasi.
+Test memakai pose sintetis yang sama dengan latihan, jadi test ini sekaligus memverifikasi mode latihan. Test mencakup perbaikan metal: jari tengah dan manis yang hanya setengah menekuk kini tetap terbaca sebagai metal.
 
 ## Teknologi
 
-- [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) — Hand Landmarker + Image Segmenter (model selfie), dimuat dari CDN (jsdelivr & Google storage).
+- [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) — Hand Landmarker + Image Segmenter (model selfie), dimuat dari CDN (jsdelivr dan Google storage).
 - Canvas 2D untuk semua efek. Tanpa framework, tanpa build step, tanpa server.
 
 ## Kredit
