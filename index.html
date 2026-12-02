@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TanganAjaib — Efek Tangan Viral ala TikTok, Langsung di Browser</title>
+  <meta name="description" content="TanganAjaib: gerakkan tangan di depan kamera dan picu efek Hujan + Petir, Spam Love, dan Disko + Laser. Tanpa install, video tidak pernah diunggah — semua diproses di browser kamu.">
+  <meta property="og:title" content="TanganAjaib — Efek Tangan Viral ala TikTok">
+  <meta property="og:description" content="Jempol bawah = hujan + petir. Love = spam hati. Metal = disko + laser. Coba langsung di browser!">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✋</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">✋ Tangan<b>Ajaib</b></div>
+    <p class="tagline">Efek tangan viral ala TikTok — gerakkan tangan, efeknya muncul. Tanpa install, tanpa unggah video.</p>
+  </header>
+
+  <main>
+    <section class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="960" height="540" aria-label="Kamera dengan efek tangan"></canvas>
+
+        <div class="overlay" id="startOverlay">
+          <div class="overlay-card">
+            <div class="overlay-emoji">✋</div>
+            <h1>Tangan kamu jadi ajaib</h1>
+            <p>Arahkan kamera ke tanganmu, lalu buat gestur di bawah ini.<br>Semua diproses di perangkatmu — video tidak dikirim ke mana pun.</p>
+            <div class="overlay-actions">
+              <button id="btnStartCam" class="btn primary big">🎥 Nyalakan Kamera</button>
+              <button id="btnSim" class="btn big">🖱️ Coba tanpa kamera</button>
+            </div>
+            <p class="overlay-note">Butuh izin kamera. Di HP, pakai kamera depan dan cahaya yang cukup.</p>
+          </div>
+        </div>
+
+        <div class="hud" id="hud" hidden>
+          <span class="pill" id="pillFps">— FPS</span>
+          <span class="pill" id="pillHands">0 tangan</span>
+          <span class="pill effect" id="pillRain" hidden>🌧 Hujan</span>
+          <span class="pill effect" id="pillLove" hidden>💗 Love</span>
+          <span class="pill effect" id="pillDisco" hidden>🪩 Disko</span>
+        </div>
+      </div>
+      <p class="statusbar" id="statusbar">Siap. Pilih “Nyalakan Kamera” atau “Coba tanpa kamera”.</p>
+    </section>
+
+    <section class="controls" aria-label="Kontrol">
+      <div class="control-group">
+        <label for="cameraSelect">Kamera</label>
+        <select id="cameraSelect"></select>
+        <button id="btnStopCam" class="btn" disabled>Berhenti</button>
+      </div>
+      <div class="control-group">
+        <span class="group-label">Gestur (Mode Simulasi)</span>
+        <div class="btn-row" role="group" aria-label="Pose tangan simulasi">
+          <button class="btn pose" data-pose="open">🖐 Telapak</button>
+          <button class="btn pose active" data-pose="love">🫰 Love</button>
+          <button class="btn pose" data-pose="thumbdown">👎 Jempol Bawah</button>
+          <button class="btn pose" data-pose="rock">🤟 Metal</button>
+          <button class="btn pose" data-pose="twoheart">🫶 Hati 2 Tangan</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <span class="group-label">Coba efek (tanpa gestur)</span>
+        <div class="btn-row">
+          <button class="btn" id="btnFxRain">🌧 Hujan + Petir</button>
+          <button class="btn" id="btnFxLove">💗 Spam Love</button>
+          <button class="btn" id="btnFxDisco">🪩 Disko + Laser</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <span class="group-label">Rekam &amp; simpan</span>
+        <div class="btn-row">
+          <button class="btn" id="btnShot">📸 Foto (PNG)</button>
+          <button class="btn" id="btnRec">⏺ Rekam Video</button>
+          <button class="btn" id="btnFull">⛶ Layar Penuh</button>
+        </div>
+      </div>
+      <div class="control-group toggles">
+        <label class="check"><input type="checkbox" id="chkMirror" checked> Cermin (selfie)</label>
+        <label class="check"><input type="checkbox" id="chkSkeleton" checked> Kerangka tangan</label>
+        <label class="check"><input type="checkbox" id="chkLabels" checked> Label gestur</label>
+      </div>
+      <p class="hint">Pintasan: <kbd>1</kbd> hujan · <kbd>2</kbd> love · <kbd>3</kbd> disko · <kbd>F</kbd> layar penuh · <kbd>M</kbd> cermin · <kbd>S</kbd> foto</p>
+    </section>
+
+    <section class="guide" aria-label="Panduan gestur">
+      <h2>Coba 4 gestur ini</h2>
+      <div class="cards">
+        <article class="card">
+          <div class="card-emoji">👎</div>
+          <h3>Jempol Bawah</h3>
+          <p>Jempol ke bawah, jari lain menekuk.</p>
+          <p class="fx">→ 🌧 Hujan + Petir</p>
+        </article>
+        <article class="card">
+          <div class="card-emoji">🫰</div>
+          <h3>Love</h3>
+          <p>Jempol &amp; telunjuk bersentuhan, 3 jari lain menekuk.</p>
+          <p class="fx">→ 💗 Spam hati imut</p>
+        </article>
+        <article class="card">
+          <div class="card-emoji">🫶</div>
+          <h3>Love 2 Tangan</h3>
+          <p>Dua tangan membentuk hati — ujung jempol &amp; telunjuk bertemu.</p>
+          <p class="fx">→ 💗 Hujan hati raksasa</p>
+        </article>
+        <article class="card">
+          <div class="card-emoji">🤟</div>
+          <h3>Metal</h3>
+          <p>Telunjuk &amp; kelingking tegak, tengah &amp; manis menekuk.</p>
+          <p class="fx">→ 🪩 Disko + Laser</p>
+        </article>
+      </div>
+      <p class="guide-note">Tips: cahaya cukup, tangan jelas di frame, dan tahan gestur sejenak — efek bertahan 0,1 detik setelah gestur hilang. Dua tangan dengan gestur yang sama = efek lebih heboh.</p>
+    </section>
+
+    <section class="about">
+      <h2>Privasi dulu</h2>
+      <p>Video dari kameramu <strong>tidak pernah diunggah</strong>. Deteksi tangan (MediaPipe) dan semua efek berjalan 100% di browser perangkatmu. Rekaman &amp; foto hanya tersimpan kalau kamu sendiri yang mengunduhnya.</p>
+      <p>Diadaptasi dari <a href="https://gavin-ui.github.io/trend-tiktok/hand_effects.py" target="_blank" rel="noopener">hand_effects.py</a> oleh gavin-ui (Python + OpenCV + MediaPipe) — dip porting ke web agar bisa dicoba siapa saja tanpa install. Detail porting ada di <a href="ORIGINAL.md">ORIGINAL.md</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>TanganAjaib · dibuat dengan MediaPipe Tasks Vision · lisensi MIT</p>
+  </footer>
+
+  <video id="video" playsinline muted autoplay style="display:none"></video>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
